@@ -214,6 +214,8 @@ body{padding-bottom:calc(env(safe-area-inset-bottom) + 84px)}
     <button class="act" data-act="exp"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg></i><span><b>Add expenses</b><small>Scan bills, log taxis, meals, gifts and tickets</small></span><em>›</em></button>
     <button class="act" data-act="settle"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></i><span><b>Statements &amp; settlement</b><small>View or send your statement, return forex, track your claim</small></span><em>›</em></button>
   </div>
+  <div class="actl" style="margin-top:10px"><button class="act" id="aAround"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><span><b>Around me</b><small>Best food, coffee, walks, pubs and what's happening – any city, even at home</small></span><em>›</em></button></div>
+  <div class="actl" style="margin-top:10px"><button class="act" id="aDeals"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></i><span><b>Deals & upgrades</b><small>Business class hacks, hotel rates and upgrades, loyalty wallet</small></span><em>›</em></button></div>
   <div class="actl" style="margin-top:10px"><button class="act" id="aConc"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 8V6M10 6h4"/></svg></i><span><b>Concierge</b><small>Prepare for a trip, ask anything, meeting brief, food, gifts</small></span><em>›</em></button></div>
   <div class="actl" style="margin-top:10px"><button class="act" id="aTrips" aria-expanded="false"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg></i><span><b>Your trips</b><small>Do you want to see your trips? Tap to open</small></span><em>›</em></button></div>
   <div class="ask" id="askBox"><b>Do you want to see your past trips?</b><small id="gTrips">All your trips and statements in one list</small>
@@ -2073,6 +2075,107 @@ function concForm(tab){const c=concCtx(),tabs=[['prep','Prepare'],['ask','Ask'],
   $('gGo').onclick=()=>{const cn=$('gCountry').value.trim();if(!cn){toast('Enter the country');return}const who=$('gWho').value.trim(),bud=+$('gBud').value||0,cur=$('gCur').value.trim().toUpperCase()||'INR';
     concAsk(`Suggest 6 appropriate business gifts from India for ${who||'a business customer'} in ${cn}${bud?`, budget about ${cur} ${bud} each`:''}. For each: the gift, approximate price in INR, where to buy it in India, and why it suits. Then add: cultural do's and don'ts for gifting in ${cn} (numbers, colours, wrapping, how to give); items to avoid; customs or airline restrictions on carrying them; and a compliance note for the pharmaceutical industry (modest value, no cash equivalents, check the recipient company's gift policy). Use short headings and bullets.`,$('gOut'),$('gGo'),'Finding gift ideas…')}}
 $('aConc').onclick=()=>concForm('prep');
+
+/* ---------- Phase A: Around me, Deals & upgrades, Loyalty wallet ---------- */
+const todayIso=()=>ymd(new Date());
+function icsBlob(title,desc,day,hh){const z=n=>String(n).padStart(2,'0'),d=day.replace(/-/g,''),now=new Date(),st=`${now.getUTCFullYear()}${z(now.getUTCMonth()+1)}${z(now.getUTCDate())}T${z(now.getUTCHours())}${z(now.getUTCMinutes())}00Z`;
+  const esc2=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
+  return new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Travel Manager//EN','BEGIN:VEVENT',`UID:${uid()}@travelmanager`,`DTSTAMP:${st}`,`DTSTART:${d}T${z(hh)}0000`,`DTEND:${d}T${z(hh)}1500`,`SUMMARY:${esc2(title)}`,`DESCRIPTION:${esc2(desc)}`,'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M',`DESCRIPTION:${esc2(title)}`,'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n')],{type:'text/calendar'})}
+async function remind(title,desc,day,hh){if(!day){toast('Enter the date first');return}await saveFile(fname(title)+'.ics',icsBlob(title,desc,day,hh||9));toast('Open the file to add it to your Calendar',4000)}
+const chipsHtml=(id,list,on)=>`<div class="chips" id="${id}">${list.map(([k,n])=>`<button type="button" data-k="${k}" aria-pressed="${on.includes(k)}">${n}</button>`).join('')}</div>`;
+const chipVals=id=>[...$(id).querySelectorAll('[aria-pressed=true]')].map(b=>b.dataset.k);
+const chipWire=(id,single)=>{$(id).onclick=ev=>{const b=ev.target.closest('button');if(!b)return;if(single)$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));else b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')}};
+
+/* Around me: city guide + what is happening */
+const AM=[['bfast','Breakfast and bakery'],['coffee','Coffee'],['lunch','Lunch'],['dinner','Dinner'],['local','Local dish to try'],['indian','Indian food'],['walk','Evening walk and crowd'],['bar','Bars, pubs and local beer'],['see','Sightseeing'],['shop','Shopping and gifts'],['events','Happening today']];
+function aroundForm(){const c=concCtx();let pos=null;
+  open(`<h3>Around me<button id="cx">Close</button></h3>
+  <p class="note">Your local friend in any city \u2013 even at home. Best places near where you are, with real ratings, plus what is happening.</p>
+  <div class="two">${fld('amArea','Area / hotel / street',c.loc||'','text','placeholder="e.g. Sachsenhausen, Sector 17"')}${fld('amCity','City',c.city||'','text','placeholder="e.g. Frankfurt, Chandigarh"')}</div>
+  <button type="button" class="sec" id="amHere" style="width:100%;margin:2px 0 6px">\ud83d\udccd Use where I am now</button>
+  <div class="two">${fld('amDate','Day',todayIso(),'date')}<label class="fl"><span>Time</span><select id="amWhen" class="cin" style="margin-top:0"><option value="now">Now</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="late">Late night</option><option value="day">Whole day</option></select></label></div>
+  <label class="fl"><span>What are you looking for</span></label>${chipsHtml('amWhat',AM,['coffee','dinner','local','walk','bar','events'])}
+  <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="amVeg" style="width:22px;height:22px"><span>Vegetarian options first</span></label>
+  <button class="pri" id="amGo" style="width:100%">Show me the best</button><div class="cout" id="amOut"></div>`);
+  chipWire('amWhat');
+  $('amHere').onclick=()=>{if(!navigator.geolocation){toast('Location is not available here');return}$('amHere').textContent='Finding you\u2026';
+    navigator.geolocation.getCurrentPosition(p=>{pos={lat:+p.coords.latitude.toFixed(4),lon:+p.coords.longitude.toFixed(4)};$('amHere').textContent=`\ud83d\udccd Using your location (${pos.lat}, ${pos.lon})`},()=>{$('amHere').textContent='\ud83d\udccd Use where I am now';toast('Allow location, or type the area')},{timeout:15000,maximumAge:300000})};
+  $('amGo').onclick=()=>{const a=$('amArea').value.trim(),city=$('amCity').value.trim();if(!a&&!city&&!pos){toast('Type a city or use your location');return}
+    const what=chipVals('amWhat').map(k=>AM.find(x=>x[0]===k)[1]);if(!what.length){toast('Pick at least one');return}
+    const d=$('amDate').value||todayIso(),wd=new Date(d+'T12:00').toLocaleDateString('en-GB',{weekday:'long'}),when=$('amWhen').value;
+    const place=[a,city].filter(Boolean).join(', ')+(pos?` (GPS ${pos.lat}, ${pos.lon})`:'');
+    concAsk(`You are a well-travelled local friend helping a business traveller from India. Place: ${place}. Day: ${wd} ${d}${when==='now'?', time now '+new Date().toTimeString().slice(0,5)+' local to the traveller':', '+when}.
+For each of these headings give 2 or 3 specific, named places close to that place and open at that time: ${what.join('; ')}.${$('amVeg').checked?' Put vegetarian-friendly places and dishes first and say what vegetarians can eat.':''}
+For each place: what it is known for and what to order (name the signature dish or drink, e.g. the local beer or speciality), price level, its real guest rating with the site and number of reviews (Google, TripAdvisor, Yelp, Dianping, Zomato \u2013 never invent a rating), walking or metro time from the place, and one insider tip.
+${what.includes('Happening today')?`Under "Happening today" list real events on ${d} or that weekend \u2013 concerts, markets, exhibitions, festivals, sports, food events \u2013 with time and venue, from current listings.`:''}
+End with "If you have 2 free hours": a short walking plan. Use short headings and bullets. Prefer places loved by locals over tourist traps.`,$('amOut'),$('amGo'),'Asking around\u2026')}}
+
+/* Deals & upgrades */
+function dealsForm(tab){const t=(typeof GATE!=='undefined'&&GATE)?null:curTrip(),p=P();tab=tab||'fly';
+  const first=t?.stops?.[0]||{},last=t?.stops?.[t.stops.length-1]||{};
+  open(`<h3>Deals & upgrades<button id="cx">Close</button></h3>
+  <div class="cseg" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button data-cp="fly" aria-pressed="${tab==='fly'}">Flights</button><button data-cp="hot" aria-pressed="${tab==='hot'}">Hotels</button><button data-cp="loy" aria-pressed="${tab==='loy'}">Loyalty wallet</button></div>
+  <div class="cpane${tab==='fly'?' on':''}" data-pane="fly"><p class="note">Search business class the smart way, find the cheapest days, light-business fares, one-stop options and upgrade bids.</p>
+    <div class="two">${fld('dFrom','From (airport code)','HYD','text','placeholder="HYD" maxlength="3" autocapitalize="characters"')}${fld('dTo','To (airport code)','','text',`placeholder="${esc((first.city||'LHR').slice(0,3).toUpperCase())}" maxlength="3" autocapitalize="characters"`)}</div>
+    <div class="two">${fld('dOut','Depart',t?.from||'','date')}${fld('dBack','Return (optional)',t?.to||'','date')}</div>
+    <label class="fl"><span>Cabin</span></label>${chipsHtml('dCab',[['business','Business'],['premium','Premium economy'],['economy','Economy'],['first','First']],['business'])}
+    <div class="hlinks" id="dLinks" style="margin:6px 0 10px"></div>
+    <button class="pri" id="dGo" style="width:100%">Find the best deal and hacks</button><div class="cout" id="dOutAi"></div>
+    <button class="sec" id="dBid" style="width:100%;margin-top:10px">\u23f0 Remind me to bid for an upgrade (3 days before)</button></div>
+  <div class="cpane${tab==='hot'?' on':''}" data-pane="hot"><p class="note">Get the best rate and the best chance of an upgrade for a hotel you like.</p>
+    ${fld('hName','Hotel name','','text','placeholder="e.g. Steigenberger Frankfurter Hof"')}<div class="two">${fld('hCity','City',first.city||'')}${fld('hIn','Check-in',first.date||t?.from||'','date')}</div>
+    <div class="two">${fld('hOutD','Check-out',t?.to||'','date')}${fld('hFree','Free cancellation until (optional)','','date')}</div>
+    <button class="pri" id="hGo" style="width:100%">Best rate and upgrade plan</button><div class="cout" id="hOutAi"></div>
+    <button class="sec" id="hRem" style="width:100%;margin-top:10px">\u23f0 Remind me to recheck the price before free cancellation ends</button></div>
+  <div class="cpane${tab==='loy'?' on':''}" data-pane="loy"><p class="note">Your frequent-flyer, hotel and card programmes in one place. Kept with your private data; the app lock protects it.</p>
+    <div id="lyList"></div>
+    <div class="two">${fld('lyProg','Programme','','text','placeholder="e.g. Air India Maharaja Club, Marriott Bonvoy"')}${fld('lyNo','Member number','','text','autocomplete="off"')}</div>
+    <div class="two">${fld('lyTier','Status / tier','','text','placeholder="e.g. Gold"')}${fld('lyExp','Points or status expire','','date')}</div>
+    <button class="pri" id="lyAdd" style="width:100%">Add to wallet</button></div>`);
+  $('sh').querySelector('.cseg').onclick=ev=>{const b=ev.target.closest('[data-cp]');if(!b)return;$('sh').querySelectorAll('[data-cp]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('sh').querySelectorAll('.cpane').forEach(x=>x.classList.toggle('on',x.dataset.pane===b.dataset.cp))};
+  chipWire('dCab',true);
+  const cab=()=>chipVals('dCab')[0]||'business',code=id=>$(id).value.trim().toUpperCase();
+  const links=()=>{const f=code('dFrom'),to=code('dTo'),o=$('dOut').value,b=$('dBack').value,c=cab();if(!/^[A-Z]{3}$/.test(f)||!/^[A-Z]{3}$/.test(to)||!o){$('dLinks').innerHTML='<small class="note">Enter airport codes and a date to get search links.</small>';return}
+    const yy=s=>s.slice(2,4)+s.slice(5,7)+s.slice(8,10),dm=s=>s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4),cl={business:'business',premium:'premium',economy:'economy',first:'first'}[c];
+    const sk={business:'business',premium:'premiumeconomy',economy:'economy',first:'first'}[c],mm={business:'B',premium:'PE',economy:'E',first:'F'}[c],ix={business:'b',premium:'w',economy:'e',first:'f'}[c];
+    const L=[['Google Flights',`https://www.google.com/travel/flights?q=${encodeURIComponent(`${cl} class flights from ${f} to ${to} on ${o}${b?' returning '+b:''}`)}`],
+      ['Kayak',`https://www.kayak.com/flights/${f}-${to}/${o}${b?'/'+b:''}/${cl}?sort=price_a`],
+      ['Skyscanner',`https://www.skyscanner.co.in/transport/flights/${f.toLowerCase()}/${to.toLowerCase()}/${yy(o)}/${b?yy(b)+'/':''}?cabinclass=${sk}&adultsv2=1`],
+      ['MakeMyTrip',`https://www.makemytrip.com/flight/search?itinerary=${f}-${to}-${dm(o)}${b?`_${to}-${f}-${dm(b)}`:''}&tripType=${b?'R':'O'}&paxType=A-1_C-0_I-0&intl=true&cabinClass=${mm}`],
+      ['ixigo',`https://www.ixigo.com/search/result/flight?from=${f}&to=${to}&date=${o.slice(8,10)}${o.slice(5,7)}${o.slice(0,4)}${b?`&returnDate=${b.slice(8,10)}${b.slice(5,7)}${b.slice(0,4)}`:''}&adults=1&children=0&infants=0&class=${ix}`],
+      ['Plusgrade upgrade check','https://www.plusgrade.com/partners/']];
+    $('dLinks').innerHTML=L.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')};
+  ['dFrom','dTo','dOut','dBack'].forEach(id=>$(id).addEventListener('change',links));$('dCab').addEventListener('click',()=>setTimeout(links,0));links();
+  $('dGo').onclick=()=>{const f=code('dFrom'),to=code('dTo'),o=$('dOut').value,b=$('dBack').value;if(!f||!to||!o){toast('Enter from, to and the date');return}
+    concAsk(`Act as an expert corporate travel hacker for a traveller from India. Route ${f} to ${to}, depart ${o}${b?', return '+b:', one way'}, cabin: ${cab()}, 1 adult.
+Using current fares from Google Flights, Kayak, Skyscanner, airline sites and MakeMyTrip where you can find them, give:
+1. The cheapest sensible ${cab()} options now: airline, routing (nonstop vs one stop, connection time), typical price in INR and the currency of sale, and booking site.
+2. Cheaper days within \u00b13 days (mention Tuesday/Wednesday/Saturday if cheaper).
+3. "Light" or basic business fares on this route (e.g. Emirates, Etihad, Qatar, Finnair) and what you lose (lounge, seat choice, bags).
+4. Upgrade options: which airlines on this route allow upgrade bidding (Plusgrade or own system), usual minimum bids and how many hours before departure; paid upgrades at check-in; upgrades with miles.
+5. Positioning idea if it really saves money (e.g. starting in Colombo or another nearby city), with the extra flight cost and time.
+6. Best time to book and whether to set a price alert now.
+Be specific and honest about what you could not verify. Short headings and bullets.`,$('dOutAi'),$('dGo'),'Hunting for deals\u2026')};
+  $('dBid').onclick=()=>{const o=$('dOut').value;if(!o){toast('Enter the departure date');return}const d=new Date(o+'T12:00');d.setDate(d.getDate()-3);
+    remind(`Bid for upgrade ${code('dFrom')}-${code('dTo')}`,`Check the airline's "bid for upgrade" page (or the email from the airline) for your ${code('dFrom')}-${code('dTo')} flight on ${dmy(o)}. Bid near the low end if the cabin looks empty.`,ymd(d),10)};
+  $('hGo').onclick=()=>{const n=$('hName').value.trim(),city=$('hCity').value.trim();if(!n||!city){toast('Enter the hotel and city');return}
+    concAsk(`Help a business traveller get the best deal at ${n}, ${city}, check-in ${$('hIn').value||'unknown'}, check-out ${$('hOutD').value||'unknown'}, 1 guest.
+1. Current rate on the hotel's own website (and member rate of its loyalty programme) versus Booking.com, Expedia, Hotels.com, Agoda, Trip.com and MakeMyTrip, if you can find them. Say which includes breakfast and free cancellation.
+2. Which loyalty programme it belongs to, whether free membership gives a better rate, late checkout or upgrade chances, and any current promotion.
+3. Upgrade plan: which room type to book (not the cheapest), the best time to ask, a polite one-line request to email the hotel before arrival, and what a paid upgrade usually costs there.
+4. Its real guest rating (site, score, number of reviews) and the best rooms or floors to ask for.
+5. Free-cancellation tip: recheck the price before the deadline and rebook if it falls.
+Short headings and bullets; never invent ratings or prices.`,$('hOutAi'),$('hGo'),'Checking rates\u2026')};
+  $('hRem').onclick=()=>{let d=$('hFree').value;if(!d&&$('hIn').value){const x=new Date($('hIn').value+'T12:00');x.setDate(x.getDate()-3);d=ymd(x)}else if(d){const x=new Date(d+'T12:00');x.setDate(x.getDate()-1);d=ymd(x)}
+    remind(`Recheck hotel price: ${$('hName').value.trim()||'hotel'}`,`Search the same room and dates again on the hotel site and Booking.com/Expedia. If it is cheaper, book the new rate first, then cancel the old one (free cancellation).`,d,10)};
+  const lyDraw=()=>{const l=P().loyalty||[];$('lyList').innerHTML=l.length?l.map((x,i)=>{const soon=x.exp&&(new Date(x.exp)-Date.now())/864e5<60;
+      return `<div class="hcard" style="margin-bottom:8px"><div class="hn"><span>${esc(x.prog)}</span><button class="ghost" data-lydel="${i}" style="min-height:32px">Remove</button></div><small>${esc(x.no||'')}${x.tier?' \u00b7 '+esc(x.tier):''}${x.exp?` \u00b7 expires ${esc(dmy(x.exp))}`:''}</small>${soon?'<span class="tag out">Expiring soon \u2013 use or extend</span>':''}</div>`}).join(''):'<small class="note">No programmes yet.</small>'};
+  lyDraw();
+  $('lyList').onclick=async ev=>{const b=ev.target.closest('[data-lydel]');if(!b)return;const l=[...(P().loyalty||[])];l.splice(+b.dataset.lydel,1);await St.put('profile',{...(S.profile||{}),loyalty:l});lyDraw()};
+  $('lyAdd').onclick=async()=>{const prog=$('lyProg').value.trim();if(!prog){toast('Enter the programme name');return}
+    const l=[...(P().loyalty||[]),{prog,no:$('lyNo').value.trim(),tier:$('lyTier').value.trim(),exp:$('lyExp').value}];await St.put('profile',{...(S.profile||{}),loyalty:l});
+    ['lyProg','lyNo','lyTier','lyExp'].forEach(i=>$(i).value='');lyDraw();toast('Added to your wallet')}}
+$('aAround').onclick=aroundForm;$('aDeals').onclick=()=>dealsForm('fly');
 
 /* ---------- weather for each stop (as soon as city + date are in) ---------- */
 const WXC={};
