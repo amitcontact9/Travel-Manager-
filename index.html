@@ -214,6 +214,7 @@ body{padding-bottom:calc(env(safe-area-inset-bottom) + 84px)}
     <button class="act" data-act="exp"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg></i><span><b>Add expenses</b><small>Scan bills, log taxis, meals, gifts and tickets</small></span><em>›</em></button>
     <button class="act" data-act="settle"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></i><span><b>Statements &amp; settlement</b><small>View or send your statement, return forex, track your claim</small></span><em>›</em></button>
   </div>
+  <div class="actl" style="margin-top:10px"><button class="act" id="aDesk"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 16h7"/></svg></i><span><b>Travel desk</b><small>Visa and entry, trip calendar, morning brief, know-how, flight status, eSIM</small></span><em>›</em></button></div>
   <div class="actl" style="margin-top:10px"><button class="act" id="aAround"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><span><b>Around me</b><small>Best food, coffee, walks, pubs and what's happening – any city, even at home</small></span><em>›</em></button></div>
   <div class="actl" style="margin-top:10px"><button class="act" id="aDeals"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></i><span><b>Deals & upgrades</b><small>Business class hacks, hotel rates and upgrades, loyalty wallet</small></span><em>›</em></button></div>
   <div class="actl" style="margin-top:10px"><button class="act" id="aConc"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 8V6M10 6h4"/></svg></i><span><b>Concierge</b><small>Prepare for a trip, ask anything, meeting brief, food, gifts</small></span><em>›</em></button></div>
@@ -2027,13 +2028,16 @@ function mdLite(s){const L=esc(s||'').split(/\n/);let h='',ul=false;for(let l of
   if(m){if(!ul){h+='<ul>';ul=true}h+=`<li>${m[1]}</li>`;continue}if(ul){h+='</ul>';ul=false}if(hd)h+=`<h5>${hd[1]}</h5>`;else if(l.trim())h+=`<div>${l}</div>`}if(ul)h+='</ul>';return h}
 function srcHtml(src){const s=(src||[]).filter(x=>hUrl(x?.url)).slice(0,6);return s.length?`<div class="csrc">${s.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||new URL(x.url).hostname)}</a>`).join('')}</div>`:''}
 function concCtx(){if(typeof GATE!=='undefined'&&GATE)return{};const t=curTrip();if(!t)return{};const s=(t.stops||[]).find(x=>x.city)||{};return{t,city:s.city||'',country:s.country||'',loc:s.loc||'',cur:s.cur||'',route:(t.stops||[]).map(x=>[x.city,x.country].filter(Boolean).join(', ')).filter(Boolean).join(' → '),from:t.from,to:t.to}}
+let SQ=Promise.resolve();const SQW=[0,10000,25000,50000];
+function sQ(fn,onWait){const run=async()=>{let last;for(let a=0;a<SQW.length;a++){if(SQW[a]){if(onWait)try{onWait(Math.round(SQW[a]/1000),a)}catch{}await new Promise(r=>setTimeout(r,SQW[a]))}try{return await fn(a)}catch(e){last=e;if(e?.code!=='rate_limited')throw e}}throw last};const p=SQ.then(run,run);SQ=p.catch(()=>{});return p}
+const busyMsg=s=>`<div class="ans"><small class="note">Claude is busy \u2013 trying again by itself in ${s} seconds\u2026</small></div>`;
 async function concAsk(input,out,btn,label){const sm=await claude.use('sample');if(!sm){out.innerHTML='<small class="note">The concierge isn\'t available in this view.</small>';return null}
   let web=false;try{web=!!(await sm.limits()).webSearch}catch{}
   const bt=btn?.textContent;if(btn){btn.disabled=true;btn.textContent=label||'Working…'}
   out.innerHTML='<div class="ans"><small class="note">Checking the web – this can take up to a minute…</small></div>';
-  try{const r=await sm(input,{webSearch:web,modelTier:'default',onText:({text})=>{if(text&&text!=='Thinking...')out.innerHTML=`<div class="ans">${mdLite(text)}</div>`}});
+  try{const r=await sQ(a=>sm(input,{webSearch:web&&a<3,modelTier:'default',onText:({text})=>{if(text&&text!=='Thinking...')out.innerHTML=`<div class="ans">${mdLite(text)}</div>`}}),s=>{out.innerHTML=busyMsg(s)});
     out.innerHTML=`<div class="ans">${mdLite(r.text)}</div>${srcHtml(r.sources)}`;return r}
-  catch(e){out.innerHTML=`<div class="ans"><small class="note">${e?.code==='rate_limited'?'Too many requests – try again in a minute.':e?.code==='not_granted'?'Allow Claude for this app to use the concierge.':'That did not complete – please try again.'}</small></div>`;return null}
+  catch(e){out.innerHTML=`<div class="ans"><small class="note">${e?.code==='rate_limited'?'Claude is still busy (your usage limit may have been reached). Please try again in a few minutes.':e?.code==='not_granted'?'Allow Claude for this app to use the concierge.':'That did not complete – please try again.'}</small></div>`;return null}
   finally{if(btn){btn.disabled=false;btn.textContent=bt}}}
 const CHAT=[];
 function concForm(tab){const c=concCtx(),tabs=[['prep','Prepare'],['ask','Ask'],['brief','Brief'],['food','Food'],['gift','Gifts']];tab=tab||'prep';
@@ -2123,7 +2127,7 @@ function dealsForm(tab){const t=(typeof GATE!=='undefined'&&GATE)?null:curTrip()
     <button class="pri" id="dGo" style="width:100%">Find the best deal and hacks</button><div class="cout" id="dOutAi"></div>
     <button class="sec" id="dBid" style="width:100%;margin-top:10px">\u23f0 Remind me to bid for an upgrade (3 days before)</button></div>
   <div class="cpane${tab==='hot'?' on':''}" data-pane="hot"><p class="note">Get the best rate and the best chance of an upgrade for a hotel you like.</p>
-    ${fld('hName','Hotel name','','text','placeholder="e.g. Steigenberger Frankfurter Hof"')}<div class="two">${fld('hCity','City',first.city||'')}${fld('hIn','Check-in',first.date||t?.from||'','date')}</div>
+    ${fld('hName','Hotel name (or leave empty for the best deals)','','text','placeholder="e.g. Steigenberger Frankfurter Hof"')}<div class="two">${fld('hCity','City',first.city||'')}${fld('hIn','Check-in',first.date||t?.from||'','date')}</div>
     <div class="two">${fld('hOutD','Check-out',t?.to||'','date')}${fld('hFree','Free cancellation until (optional)','','date')}</div>
     <button class="pri" id="hGo" style="width:100%">Best rate and upgrade plan</button><div class="cout" id="hOutAi"></div>
     <button class="sec" id="hRem" style="width:100%;margin-top:10px">\u23f0 Remind me to recheck the price before free cancellation ends</button></div>
@@ -2158,8 +2162,8 @@ Using current fares from Google Flights, Kayak, Skyscanner, airline sites and Ma
 Be specific and honest about what you could not verify. Short headings and bullets.`,$('dOutAi'),$('dGo'),'Hunting for deals\u2026')};
   $('dBid').onclick=()=>{const o=$('dOut').value;if(!o){toast('Enter the departure date');return}const d=new Date(o+'T12:00');d.setDate(d.getDate()-3);
     remind(`Bid for upgrade ${code('dFrom')}-${code('dTo')}`,`Check the airline's "bid for upgrade" page (or the email from the airline) for your ${code('dFrom')}-${code('dTo')} flight on ${dmy(o)}. Bid near the low end if the cabin looks empty.`,ymd(d),10)};
-  $('hGo').onclick=()=>{const n=$('hName').value.trim(),city=$('hCity').value.trim();if(!n||!city){toast('Enter the hotel and city');return}
-    concAsk(`Help a business traveller get the best deal at ${n}, ${city}, check-in ${$('hIn').value||'unknown'}, check-out ${$('hOutD').value||'unknown'}, 1 guest.
+  $('hGo').onclick=()=>{let n=$('hName').value.trim();const city=$('hCity').value.trim();if(!city){toast('Enter the city');return}if(!n||/^(any|anything|best)$/i.test(n))n='the 3 best-value, well-rated 4 or 5 star hotels (compare them side by side) in';
+    concAsk(`Help a business traveller get the best deal at ${n}${/ in$/.test(n)?' ':', '}${city}, check-in ${$('hIn').value||'unknown'}, check-out ${$('hOutD').value||'unknown'}, 1 guest.
 1. Current rate on the hotel's own website (and member rate of its loyalty programme) versus Booking.com, Expedia, Hotels.com, Agoda, Trip.com and MakeMyTrip, if you can find them. Say which includes breakfast and free cancellation.
 2. Which loyalty programme it belongs to, whether free membership gives a better rate, late checkout or upgrade chances, and any current promotion.
 3. Upgrade plan: which room type to book (not the cheapest), the best time to ask, a polite one-line request to email the hotel before arrival, and what a paid upgrade usually costs there.
@@ -2177,8 +2181,97 @@ Short headings and bullets; never invent ratings or prices.`,$('hOutAi'),$('hGo'
     ['lyProg','lyNo','lyTier','lyExp'].forEach(i=>$(i).value='');lyDraw();toast('Added to your wallet')}}
 $('aAround').onclick=aroundForm;$('aDeals').onclick=()=>dealsForm('fly');
 
+/* ---------- Phase B: Travel desk – visa, calendar, morning brief, know-how, flights, eSIM ---------- */
+function deskTrip(){return(typeof GATE!=='undefined'&&GATE)?null:curTrip()}
+function tripSegs(t){return(t?.tickets||[]).flatMap(k=>(k.segs||[]).map(s=>({...s,pnr:k.pnr}))).filter(s=>s.from||s.to||s.no).sort((a,b)=>(a.dep||'').localeCompare(b.dep||''))}
+function tripIcs(t,p){const z=n=>String(n).padStart(2,'0'),now=new Date(),st=`${now.getUTCFullYear()}${z(now.getUTCMonth()+1)}${z(now.getUTCDate())}T${z(now.getUTCHours())}${z(now.getUTCMinutes())}00Z`;
+  const e2=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
+  const dt=s=>s.replace(/[-:]/g,'').slice(0,13)+'00',dd=s=>s.slice(0,10).replace(/-/g,'');
+  const addDay=(s,n)=>{const d=new Date(s.slice(0,10)+'T12:00');d.setDate(d.getDate()+n);return ymd(d)};
+  const ev=[];const push=(sum,desc,start,end,allDay,alarm)=>{ev.push(['BEGIN:VEVENT',`UID:${uid()}@travelmanager`,`DTSTAMP:${st}`,allDay?`DTSTART;VALUE=DATE:${dd(start)}`:`DTSTART:${dt(start)}`,allDay?`DTEND;VALUE=DATE:${dd(end)}`:`DTEND:${dt(end)}`,`SUMMARY:${e2(sum)}`,`DESCRIPTION:${e2(desc)}`].concat(alarm?['BEGIN:VALARM','ACTION:DISPLAY',`TRIGGER:${alarm}`,`DESCRIPTION:${e2(sum)}`,'END:VALARM']:[]).concat(['END:VEVENT']).join('\r\n'))};
+  for(const s of tripSegs(t)){if(!s.dep)continue;const arr=s.arr&&s.arr>s.dep?s.arr:s.dep.slice(0,11)+String(Math.min(23,+s.dep.slice(11,13)+2)).padStart(2,'0')+s.dep.slice(13,16);
+    push(`\u2708 ${s.no||'Flight'} ${s.from||''} \u2192 ${s.to||''}`,`${s.pnr?'PNR '+s.pnr+'\n':''}Check in online 24\u201348 h before. Be at the airport 3 h before an international flight.`,s.dep,arr,false,'-PT3H')}
+  const st2=[...(t.stops||[])].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  st2.forEach((s,i)=>{const a=s.date||t.from,b=st2[i+1]?.date||t.to;if(a&&b&&b>a)push(`\ud83c\udfe8 Stay \u2013 ${s.city||s.country}`,`${s.loc?'Meeting area: '+s.loc+'\n':''}${s.country||''}`,a,b,true,null)});
+  for(const m of(t.plan?.meet||[])){if(!m.date||!m.what)continue;if(m.time&&/^\d{1,2}:\d{2}$/.test(m.time)){const s=m.date+'T'+m.time.padStart(5,'0');const e=m.date+'T'+String(Math.min(23,+m.time.split(':')[0]+1)).padStart(2,'0')+':'+m.time.split(':')[1];push(`\ud83e\udd1d ${m.what}`,'',s,e,false,'-PT1H')}
+    else push(`\ud83e\udd1d ${m.what}`,'',m.date,addDay(m.date,1),true,null)}
+  if(t.from)push(`\ud83e\uddf3 Pack and check documents \u2013 ${tripName(t)}`,'Passport, visa, insurance, forex card, printed invitations, chargers and plug adapter.',addDay(t.from,-2),addDay(t.from,-1),true,'PT9H');
+  if(t.to)push(`\ud83e\uddfe Make expense statement \u2013 ${tripName(t)}`,'Open Travel manager \u2192 Expenses \u2192 Save & send.',addDay(t.to,2),addDay(t.to,3),true,'PT10H');
+  return{n:ev.length,blob:new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Travel Manager//EN','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n')],{type:'text/calendar'})}}
+const ESIM_SLUG=c=>String(c||'').toLowerCase().trim().replace(/&/g,'and').replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');
+function deskForm(tab){const t=deskTrip(),p=P();tab=tab||'visa';
+  const countries=t?[...new Set((t.stops||[]).map(s=>s.country).filter(Boolean))].join(', '):'';
+  const d0=t&&t.from&&ymd(new Date())<t.from?t.from:ymd(new Date());
+  const tabs=[['visa','Visa'],['brief','Morning brief'],['know','Know-how'],['fly','Flights'],['esim','eSIM']];
+  open(`<h3>Travel desk<button id="cx">Close</button></h3>
+  ${t?`<div class="doc" style="margin-bottom:10px"><span><b>Trip calendar</b><small>Flights, hotel stays, meetings and reminders for ${esc(tripName(t))} \u2013 one file for your iPhone Calendar</small></span><button class="pri" id="tkCal">Get file</button><span></span></div>`:'<p class="note">Open a trip first (any tab \u2192 Yes, show my trips) to fill these in for you and to get the trip calendar.</p>'}
+  <div class="cseg">${tabs.map(([k,n])=>`<button data-cp="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>
+  <div class="cpane${tab==='visa'?' on':''}" data-pane="visa"><p class="note">Visa, transit and entry rules for your passport, with official links.</p>
+    <div class="two">${fld('vCty','Countries',countries,'text','placeholder="e.g. United Kingdom, Germany"')}${fld('vVia','Connecting through (optional)','','text','placeholder="e.g. Dubai, Frankfurt"')}</div>
+    <div class="two">${fld('vPass','Passport','India')}${fld('vDep','Departure',t?.from||'','date')}</div>
+    <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="vHas" style="width:22px;height:22px"><span>I already hold a valid US / UK / Schengen visa</span></label>
+    <button class="pri" id="vGo">Check visa and entry</button><div class="cout" id="vOut"></div></div>
+  <div class="cpane${tab==='brief'?' on':''}" data-pane="brief"><p class="note">Your day at a glance: weather, meetings and routes, what to wear, money and anything disrupting the city.</p>
+    <div class="two">${fld('mbDate','Day',d0,'date')}${fld('mbCity','City','','text','placeholder="filled from your trip"')}</div>
+    <div class="kv" id="mbLocal"></div>
+    <button class="pri" id="mbGo">Prepare my morning brief</button><div class="cout" id="mbOut"></div></div>
+  <div class="cpane${tab==='know'?' on':''}" data-pane="know"><p class="note">Everything a local would tell you on day one.</p>
+    <div class="two">${fld('kCity','City',t?.stops?.[0]?.city||'')}${fld('kCty','Country',t?.stops?.[0]?.country||'')}</div>${fld('kArea','Your hotel or area (optional)',t?.stops?.[0]?.loc||'')}
+    <button class="pri" id="kGo">Get the know-how card</button><div class="cout" id="kOut"></div></div>
+  <div class="cpane${tab==='fly'?' on':''}" data-pane="fly"><p class="note">Live status, delays and airport tips for your flights.</p>
+    <div id="fList"></div>${fld('fNo','Or type a flight number','','text','placeholder="e.g. AI 161" autocapitalize="characters"')}
+    <button class="pri" id="fGo2">Check status, delays and airport tips</button><div class="cout" id="fOut2"></div></div>
+  <div class="cpane${tab==='esim'?' on':''}" data-pane="esim"><p class="note">Stay connected abroad for less than roaming.</p>
+    <div class="two">${fld('eCty','Countries',countries)}${fld('eDays','Days',t&&t.from&&t.to?String(Math.max(1,Math.round((new Date(t.to)-new Date(t.from))/864e5)+1)):'','number','inputmode="numeric"')}</div>
+    <div class="hlinks" id="eLinks" style="margin:6px 0 10px"></div>
+    <button class="pri" id="eGo">Compare eSIM and roaming packs</button><div class="cout" id="eOut"></div></div>`);
+  $('sh').querySelector('.cseg').onclick=ev=>{const b=ev.target.closest('[data-cp]');if(!b)return;$('sh').querySelectorAll('[data-cp]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('sh').querySelectorAll('.cpane').forEach(x=>x.classList.toggle('on',x.dataset.pane===b.dataset.cp))};
+  if(t&&$('tkCal'))$('tkCal').onclick=async()=>{const r=tripIcs(t,p);if(!r.n){toast('Add tickets, meetings or stops first');return}if(await saveFile(`Trip calendar ${fileBase(t)}.ics`,r.blob))toast(`${r.n} calendar items \u2013 open the file to add them`,4500)};
+  $('vGo').onclick=()=>{const c=$('vCty').value.trim();if(!c){toast('Enter the countries');return}const dep=$('vDep').value;
+    concAsk(`Check visa and entry requirements for a ${$('vPass').value.trim()||'Indian'} ordinary passport holder travelling on BUSINESS (customer meetings) to: ${c}.${$('vVia').value.trim()?' Connecting through: '+$('vVia').value.trim()+'.':''}${$('vHas').checked?' The traveller already holds a valid US, UK or Schengen visa.':''} Departure ${dep||'not fixed yet'}; today is ${ymd(new Date())}.
+For each country: visa needed or not (visa, e-visa, ETA, visa on arrival), which type for business, where to apply (official site; VFS/BLS if used), current processing time and fee, documents (invitation letter from the customer, company covering letter, bank statements, insurance, hotel and flight bookings), and the latest date to apply to be safe for this departure \u2013 warn clearly if it is already too late.
+Also: transit visa rules for the connections (e.g. UK direct airside transit, Schengen airport transit), passport validity and blank pages, any arrival card or online form, and customs limits on cash and goods.
+Use only current official sources and give their links. Short headings and bullets.`,$('vOut'),$('vGo'),'Checking official rules\u2026')};
+  const mbFill=()=>{const d=$('mbDate').value;if(!t){$('mbLocal').innerHTML='';return}
+    const st2=[...(t.stops||[])].sort((a,b)=>(a.date||'').localeCompare(b.date||''));let s=st2[0];for(const x of st2)if((x.date||'')<=d)s=x;
+    if(s&&!$('mbCity').value)$('mbCity').value=[s.city,s.country].filter(Boolean).join(', ');
+    const meets=(t.plan?.meet||[]).filter(m=>m.date===d&&m.what),fl=tripSegs(t).filter(x=>(x.dep||'').slice(0,10)===d);
+    const list=allExp(t,p).filter(e=>e.date===d&&e.pay!=='da'),spent=list.reduce((a,e)=>a+eqOf(t,e),0),cap=s?capsFor(t,p,s.country):{da:0};
+    $('mbLocal').innerHTML=`<div><span>Meetings</span><b>${meets.length?meets.map(m=>esc((m.time?m.time+' ':'')+m.what)).join('<br>'):'None planned'}</b></div>`+
+      (fl.length?`<div><span>Flights</span><b>${fl.map(x=>esc(`${x.no||''} ${x.from||''}\u2192${x.to||''} ${x.dep?x.dep.slice(11,16):''}`)).join('<br>')}</b></div>`:'')+
+      `<div><span>Spent this day</span><b>${esc(t.rcur)} ${n2(spent)} (${list.length} items)</b></div>`+(cap.da?`<div><span>Daily allowance</span><b>${esc(t.rcur)} ${n2(cap.da)} \u2013 no bill needed</b></div>`:'');
+    $('mbGo').dataset.ctx=JSON.stringify({meets:meets.map(m=>(m.time?m.time+' ':'')+m.what),fl:fl.map(x=>`${x.no||''} ${x.from||''} to ${x.to||''} at ${x.dep?x.dep.slice(11,16):''}`),loc:s?.loc||''})};
+  $('mbDate').addEventListener('change',()=>{$('mbCity').value='';mbFill()});mbFill();
+  $('mbGo').onclick=()=>{const city=$('mbCity').value.trim();if(!city){toast('Enter the city');return}const d=$('mbDate').value||ymd(new Date());let x={};try{x=JSON.parse($('mbGo').dataset.ctx||'{}')}catch{}
+    concAsk(`Prepare a short morning brief for a business traveller from India in ${city} on ${new Date(d+'T12:00').toLocaleDateString('en-GB',{weekday:'long'})} ${d}.${x.loc?' Hotel / meeting area: '+x.loc+'.':''}
+Meetings today: ${x.meets&&x.meets.length?x.meets.join('; '):'none listed'}. Flights today: ${x.fl&&x.fl.length?x.fl.join('; '):'none'}.
+Give, in this order with short headings:
+1. Weather today (high/low \u00b0C, rain, sunrise/sunset) and what to wear for the meetings and for the evening.
+2. For each meeting: how to get there from the hotel area by metro/train/taxi, travel time, and when to leave.${x.fl&&x.fl.length?' For each flight: when to leave for the airport, terminal, check-in tips.':''}
+3. Today's exchange rate of the local currency to INR.
+4. Anything disrupting the city today: strikes, transport closures, protests, big events, public holidays, shop opening hours.
+5. One good place for lunch near the meetings and one for dinner.
+Keep it under 250 words, practical, with sources.`,$('mbOut'),$('mbGo'),'Preparing your brief\u2026')};
+  $('kGo').onclick=()=>{const city=$('kCity').value.trim(),cn=$('kCty').value.trim();if(!city&&!cn){toast('Enter the city');return}
+    concAsk(`Make a one-page "know-how card" for a business traveller from India arriving in ${[city,cn].filter(Boolean).join(', ')}${$('kArea').value.trim()?' staying near '+$('kArea').value.trim():''}.
+Cover with short headings and bullets: emergency numbers (police, ambulance, fire); the Indian Embassy or nearest Consulate (address, phone, emergency line) and the nearest good hospital to the area; airport to city (best train/metro, taxi price, ride apps like Uber, Bolt, Grab, Didi, FreeNow); getting around (metro card or contactless, day passes); money (card acceptance, cash need, ATM tips, local payment apps such as Alipay or WeChat in China), tipping customs; plug type and voltage; SIM/eSIM; safety (areas to avoid, common scams, pickpocket spots); business etiquette (greetings, punctuality, gifts, dress, business cards, dinner customs); 6 useful phrases with pronunciation (hello, thank you, please, the bill please, vegetarian, no meat); opening hours and Sunday closures. Current, specific, with sources.`,$('kOut'),$('kGo'),'Preparing your card\u2026')};
+  const segs=tripSegs(t),fnum=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
+  const fLinks=no=>{const f=fnum(no);return f?`<div class="hlinks" style="margin-top:6px"><a href="https://www.flightradar24.com/data/flights/${esc(f.toLowerCase())}" target="_blank" rel="noopener">Flightradar24</a><a href="https://www.flightaware.com/live/flight/${esc(f)}" target="_blank" rel="noopener">FlightAware</a><a href="https://www.google.com/search?q=${encodeURIComponent(f+' flight status')}" target="_blank" rel="noopener">Google status</a></div>`:''};
+  $('fList').innerHTML=segs.length?segs.map((s,i)=>`<div class="hcard" style="margin-bottom:8px"><div class="hn"><span>${esc(s.no||'Flight')} \u00b7 ${esc(s.from||'')} \u2192 ${esc(s.to||'')}</span><button class="ghost" data-fsel="${i}" style="min-height:32px">Check</button></div><small>${esc(s.dep?dtTxt(s.dep):'')}${s.pnr?' \u00b7 PNR '+esc(s.pnr):''}</small>${fLinks(s.no)}</div>`).join(''):'<small class="note">No tickets in this trip yet \u2013 type a flight number below.</small>';
+  $('fList').onclick=ev=>{const b=ev.target.closest('[data-fsel]');if(!b)return;const s=segs[+b.dataset.fsel];$('fNo').value=s.no||'';$('fNo').dataset.seg=JSON.stringify(s);$('fGo2').click()};
+  $('fGo2').onclick=()=>{const no=$('fNo').value.trim();if(!no){toast('Enter a flight number');return}let s={};try{s=JSON.parse($('fNo').dataset.seg||'{}')}catch{}if(fnum(s.no)!==fnum(no))s={};
+    concAsk(`Flight ${no}${s.from?` from ${s.from} to ${s.to}`:''}${s.dep?`, departing ${s.dep.replace('T',' ')}`:''}. Today is ${new Date().toISOString().slice(0,16).replace('T',' ')} UTC.
+Give: current or latest status (on time, delayed, cancelled, gate/terminal if known) from live sources; the usual on-time record of this flight; departure and arrival terminals; check-in opening and bag-drop closing times; lounge options for business class and with Indian credit cards; airport tips (security wait, immigration, e-gates for Indian passports, transfer time if connecting); and what to do if it is delayed or cancelled (rebooking, compensation rules that apply such as EU261/UK261 or DGCA). Short headings, with sources.`,$('fOut2'),$('fGo2'),'Checking the flight\u2026')};
+  const eL=()=>{const cs=$('eCty').value.split(',').map(x=>x.trim()).filter(Boolean);$('eLinks').innerHTML=cs.map(c=>`<a href="https://www.airalo.com/${esc(ESIM_SLUG(c))}-esim" target="_blank" rel="noopener">Airalo \u00b7 ${esc(c)}</a>`).join('')+`<a href="https://www.holafly.com/" target="_blank" rel="noopener">Holafly</a><a href="https://saily.com/" target="_blank" rel="noopener">Saily</a><a href="https://www.airtel.in/international-roaming/" target="_blank" rel="noopener">Airtel roaming</a><a href="https://www.jio.com/international-roaming" target="_blank" rel="noopener">Jio roaming</a>`};
+  $('eCty').addEventListener('change',eL);eL();
+  $('eGo').onclick=()=>{const c=$('eCty').value.trim();if(!c){toast('Enter the countries');return}const days=+$('eDays').value||7;
+    concAsk(`Compare ways for an Indian business traveller to stay connected in ${c} for ${days} days (heavy use: maps, email, video calls, hotspot for a laptop).
+Compare with current prices: eSIMs (Airalo, Holafly, Saily, Nomad, Ubigi, Trip.com eSIM \u2013 regional plans if several countries), Indian roaming packs (Airtel, Jio, Vi) and a local SIM at the airport. For each: data amount, validity, price in INR, hotspot allowed, whether it gives a local phone number, and setup tip. Then recommend the best value and the most convenient option, and note that the iPhone must be carrier-unlocked for an eSIM. Short table or bullets, with sources.`,$('eOut'),$('eGo'),'Comparing plans\u2026')}}
+$('aDesk').onclick=()=>deskForm('visa');
+
 /* ---------- weather for each stop (as soon as city + date are in) ---------- */
-const WXC={};
+const WXC=(()=>{try{const o=JSON.parse(localStorage.getItem('tm.wx')||'{}'),n=Date.now(),r={};for(const k in o)if(n-o[k].t<216e5)r[k]=o[k].h;return r}catch{return{}}})();
+const wxSave=(k,h)=>{try{const o=JSON.parse(localStorage.getItem('tm.wx')||'{}'),n=Date.now();for(const x in o)if(n-o[x].t>216e5)delete o[x];o[k]={h,t:n};localStorage.setItem('tm.wx',JSON.stringify(o))}catch{}};
 async function wxFor(i){const out=$('wx'+i);if(!out)return;const v=id=>($(id)?.value||'').trim();
   const city=v('sy'+i),cn=v('sc'+i),d1=v('sd'+i)||v('tFrom'),d2=v('sd'+(i+1))||v('tTo');if(!city||!d1){out.innerHTML='';return}
   const k=[city,cn,d1,d2].join('|');if(out.dataset.k===k)return;out.dataset.k=k;
@@ -2186,14 +2279,14 @@ async function wxFor(i){const out=$('wx'+i);if(!out)return;const v=id=>($(id)?.v
   const sm=await claude.use('sample');if(!sm){out.innerHTML='';return}let web=false;try{web=!!(await sm.limits()).webSearch}catch{}
   out.innerHTML='<small class="note">☁️ Checking weather…</small>';
   const end=d2&&d2>d1?d2:d1;
-  try{const r=await sm.json(`Weather for ${city}${cn?', '+cn:''} from ${d1} to ${end} (today is ${new Date().toISOString().slice(0,10)}). If these dates are within the next 14 days give the actual forecast per day; otherwise give the typical weather for those dates from climate averages and set kind to "typical". Celsius. At most 7 days. Return ONLY JSON: {"kind":"forecast","days":[{"date":"YYYY-MM-DD","min":0,"max":0,"cond":"Rain","rain_pct":0}],"summary":"one line","pack":"one line what to wear/carry for business meetings"}`,{webSearch:web,modelTier:'quick'});
+  try{const r=await sm.json(`Weather for ${city}${cn?', '+cn:''} from ${d1} to ${end} (today is ${new Date().toISOString().slice(0,10)}). If these dates are within the next 14 days give the actual forecast per day; otherwise give the typical weather for those dates from climate averages and set kind to "typical". Celsius. At most 7 days. Return ONLY JSON: {"kind":"forecast","days":[{"date":"YYYY-MM-DD","min":0,"max":0,"cond":"Rain","rain_pct":0}],"summary":"one line","pack":"one line what to wear/carry for business meetings"}`,{webSearch:web,modelTier:'quick'}).catch(e=>{if(e?.code==='rate_limited'){delete out.dataset.k;out.innerHTML='<small class="note">Weather will show in a moment \u2013 Claude is busy.</small>';setTimeout(()=>wxFor(i),45000)}throw e});
     if(out.dataset.k!==k)return;
     const ic=c=>{c=(c||'').toLowerCase();return /snow/.test(c)?'❄️':/thunder|storm/.test(c)?'⛈️':/rain|shower|drizzle/.test(c)?'🌧️':/cloud|overcast/.test(c)?'☁️':/fog|mist/.test(c)?'🌫️':/sun|clear/.test(c)?'☀️':'⛅'};
     const days=Array.isArray(r?.days)?r.days.slice(0,7):[];
     const h=`<div class="wxh"><b>${r?.kind==='typical'?'Usual weather':'Forecast'} · ${esc(city)}</b>${r?.kind==='typical'?'<small> (dates too far ahead for a forecast)</small>':''}</div>`+
       (days.length?`<div class="wxd">${days.map(d=>`<span><small>${esc(gdt(d.date).slice(0,5))}</small>${ic(d.cond)}<b>${esc(Math.round(+d.max))}°</b><small>${esc(Math.round(+d.min))}°${+d.rain_pct?' · '+esc(Math.round(+d.rain_pct))+'%':''}</small></span>`).join('')}</div>`:'')+
       (r?.summary?`<small>${esc(r.summary)}</small>`:'')+(r?.pack?`<small>🧳 ${esc(r.pack)}</small>`:'');
-    WXC[k]=h;out.innerHTML=h}
+    WXC[k]=h;wxSave(k,h);out.innerHTML=h}
   catch(e){if(out.dataset.k===k){out.innerHTML='<small class="note">Weather not available right now.</small>';delete out.dataset.k}}}
 let wxT=null;
 document.addEventListener('change',ev=>{const id=ev.target.id||'';const m=/^(sy|sd|sc)(\d+)$/.exec(id);
@@ -2236,7 +2329,7 @@ Policy limit: ${cap?pcur+' '+cap+' per night':'not set'}
 Rules: prefer hotels either within about 15 minutes' walk of the meeting place, or near a metro/underground/train station from which the meeting place is reached in 15–20 minutes (up to 25 minutes is acceptable). Use current prices from hotel aggregators such as booking.com, expedia.com, trivago.com, hotels.com or Google Hotels for these dates if possible; otherwise give a typical recent price and say so. Brand preference: ${chainTxt}${spTxt}
 Prefer options within the policy limit; include at most one slightly over the limit if it is clearly better located. Sort cheapest first.
 Return ONLY JSON: {"hotels":[{"name":"","stars":4,"area":"","price_per_night":0,"currency":"","price_note":"live for dates / typical","nearest_station":"","walk_to_station_min":0,"travel_to_meeting_min":0,"route":"e.g. Jubilee line 3 stops","chain":"","why_3star":"","special":false,"special_type":"","why_special":"","ratings":[{"site":"Booking.com","score":8.6,"out_of":10,"reviews":2140,"url":"https://..."}],"praise":"","complaints":"","other_sources":[{"title":"Reddit / blog","url":"https://..."}],"source_site":"","url":"https://..."}],"summary":"one line advice"}`;
-  try{const r=await sm.json(prompt,{webSearch:web,modelTier:'default'});const hs=(r&&Array.isArray(r.hotels))?r.hotels:[];
+  try{const r=await sQ(()=>sm.json(prompt,{webSearch:web,modelTier:'default'}),s=>{out.innerHTML=`<small class="note">Claude is busy \u2013 trying again by itself in ${s} seconds\u2026</small>`});const hs=(r&&Array.isArray(r.hotels))?r.hotels:[];
     const rows=hs.map(h=>{const p=+h.price_per_night||0,same=!cap||!h.currency||!pcur||String(h.currency).toUpperCase()===pcur.toUpperCase();
       const tag=cap&&p&&same?(p<=cap?'<span class="tag in">Within policy</span>':`<span class="tag out">${esc(n2(p-cap))} over policy</span>`):'';const u=hUrl(h.url);
       return `<div class="hcard${h.special?' sp':''}"><div class="hn"><span>${esc(h.name||'')} ${'★'.repeat(Math.min(5,+h.stars||0))}</span><span class="hp">${esc(h.currency||'')} ${esc(p?n2(p):'–')}</span></div>
@@ -2249,7 +2342,7 @@ Return ONLY JSON: {"hotels":[{"name":"","stars":4,"area":"","price_per_night":0,
         ${Array.isArray(h.other_sources)&&h.other_sources.some(x=>hUrl(x?.url))?`<small>Also read: ${h.other_sources.filter(x=>hUrl(x?.url)).slice(0,3).map(x=>`<a href="${esc(hUrl(x.url))}" target="_blank" rel="noopener">${esc(x.title||'link')}</a>`).join(' · ')}</small>`:''}
         ${tag}${u?` <a href="${esc(u)}" target="_blank" rel="noopener" style="font-size:13px;font-weight:700;margin-left:6px">${esc(h.source_site||'View')} ›</a>`:''}</div>`}).join('');
     out.innerHTML=(rows||'<small class="note">No hotels found – try a nearby area or open a site below.</small>')+(r?.summary?`<small class="note">${esc(r.summary)}</small>`:'')+`<small class="note">Prices are indicative${cap?` · your limit: ${esc(pcur)} ${esc(n2(cap))} / night`:''} – confirm on the site before booking.</small>`+links}
-  catch(e){out.innerHTML=`<small class="note">${e?.code==='rate_limited'?'Too many searches – try again in a minute.':'Search did not complete – open a site below.'}</small>${links}`}
+  catch(e){out.innerHTML=`<small class="note">${e?.code==='rate_limited'?'Claude is still busy (your usage limit may have been reached). Tap the button again in a few minutes.':'Search did not complete – open a site below.'}</small>${links}`}
   finally{b.disabled=false;b.textContent=bt}}
 
 /* ---------- every tab opens empty: choose a trip first ---------- */

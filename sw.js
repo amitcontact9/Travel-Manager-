@@ -1,4 +1,4 @@
-const C='tm-v2';
+const C='tm-v3';
 const FILES=['./','./index.html','./shim.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png',
  './lib/exceljs.min.js','./lib/jspdf.umd.min.js','./lib/jspdf.plugin.autotable.min.js','./lib/jszip.min.js','./lib/pdf.min.js','./lib/pdf.worker.min.js',
  './fonts/archivo-latin-standard-normal.woff2','./fonts/archivo-latin-ext-standard-normal.woff2','./fonts/playfair-display-latin-500-normal.woff2','./fonts/playfair-display-latin-600-normal.woff2','./fonts/playfair-display-latin-700-normal.woff2'];
